@@ -11,7 +11,7 @@ import { findStock } from "./universe";
 /**
  * Model provider, picked from whichever key is set (first match wins):
  *  1. ANTHROPIC_API_KEY            -> Claude Haiku 5.5 (debaters) + Claude Sonnet 5.5 (judge)
- *  2. GOOGLE_GENERATIVE_AI_API_KEY -> Gemini Flash-Lite (debaters) + Gemini Flash (judge)   [free tier, no card]
+ *  2. GOOGLE_GENERATIVE_AI_API_KEY -> Gemini 3.5 Flash-Lite (debaters) + Gemini 3.8 Flash (judge)   [free tier, no card]
  *  3. GROQ_API_KEY                 -> gpt-oss-20b (debaters) + gpt-oss-120b (judge)          [free tier, no card]
  *  4. otherwise Vercel AI Gateway  -> Claude Haiku 5.5 + Claude Sonnet 5.5
  * DEBATE_MODEL / JUDGE_MODEL override the model ids for the chosen provider.
@@ -23,7 +23,7 @@ function provider(): Provider {
   if (e.ANTHROPIC_API_KEY)
     return { name: "Anthropic API", debate: e.DEBATE_MODEL || "claude-haiku-5-5", judge: e.JUDGE_MODEL || "claude-sonnet-5-5", make: (id) => anthropic(id), free: false };
   if (e.GOOGLE_GENERATIVE_AI_API_KEY)
-    return { name: "Google Gemini API (free tier)", debate: e.DEBATE_MODEL || "gemini-flash-lite-latest", judge: e.JUDGE_MODEL || "gemini-flash-latest", make: (id) => google(id), free: true, fallbacks: ["gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash", "gemini-flash-lite-latest"] };
+    return { name: "Google Gemini API (free tier)", debate: e.DEBATE_MODEL || "gemini-3.5-flash-lite", judge: e.JUDGE_MODEL || "gemini-3.8-flash", make: (id) => google(id), free: true, fallbacks: ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash", "gemini-flash-lite-latest", "gemini-flash-latest"] };
   if (e.GROQ_API_KEY)
     return { name: "Groq API (free tier)", debate: e.DEBATE_MODEL || "openai/gpt-oss-20b", judge: e.JUDGE_MODEL || "openai/gpt-oss-120b", make: (id) => groq(id), free: true, fallbacks: ["openai/gpt-oss-20b", "llama-3.3-70b-versatile", "openai/gpt-oss-120b"] };
   return { name: "Vercel AI Gateway", debate: e.DEBATE_MODEL || "anthropic/claude-haiku-5.5", judge: e.JUDGE_MODEL || "anthropic/claude-sonnet-5.5", make: (id) => id, free: false };

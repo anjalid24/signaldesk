@@ -63,12 +63,12 @@ The app picks the provider from whichever key is set, and shows the models in us
 
 | Key set | Analysts (bull, bear, skeptic) | Judge |
 |---|---|---|
-| `GOOGLE_GENERATIVE_AI_API_KEY` (free tier) | `gemini-flash-lite-latest` | `gemini-flash-latest` |
+| `GOOGLE_GENERATIVE_AI_API_KEY` (free tier, used in the demo) | `gemini-3.5-flash-lite` | `gemini-3.8-flash` |
 | `GROQ_API_KEY` (free tier) | `openai/gpt-oss-20b` | `openai/gpt-oss-120b` |
 | `ANTHROPIC_API_KEY` | `claude-haiku-5-5` | `claude-sonnet-5-5` |
 | none (Vercel AI Gateway) | `anthropic/claude-haiku-5.5` | `anthropic/claude-sonnet-5.5` |
 
-The deployed demo uses the free tier. Override with `DEBATE_MODEL` and `JUDGE_MODEL`.
+The deployed demo uses the Gemini free tier. If a model is busy, the app falls back to other Gemini Flash models and records which one answered. Override with `DEBATE_MODEL` and `JUDGE_MODEL`.
 
 ## Setup
 
