@@ -33,6 +33,11 @@ async function fetchPrices(yf: InstanceType<typeof YahooFinance>, ticker: string
     if (q.close == null) continue;
     rows.push([new Date(q.date).toISOString().slice(0, 10), Math.round(q.close * 100) / 100, q.volume ?? 0]);
   }
+  // Drop today's row while the NSE session is still open (before 15:30 IST): it is not a close yet.
+  const ist = new Date(Date.now() + 5.5 * 3600_000);
+  const todayIst = ist.toISOString().slice(0, 10);
+  const minutes = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  if (rows.length && rows[rows.length - 1][0] === todayIst && minutes < 15 * 60 + 35) rows.pop();
   if (rows.length < 30) throw new Error(`only ${rows.length} rows`);
   return {
     ticker,

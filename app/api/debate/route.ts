@@ -34,3 +34,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
 }
+
+/** Test hook (requires SELFTEST_KEY): GET /api/debate?symbol=TCS&key=... */
+export async function GET(req: Request) {
+  const { testAllowed } = await import("@/lib/testkey");
+  if (!testAllowed(req)) return NextResponse.json({ error: "Use POST." }, { status: 405 });
+  const u = new URL(req.url);
+  const feed = u.searchParams.get("feed");
+  return POST(new Request(req.url, { method: "POST", body: JSON.stringify({ symbol: u.searchParams.get("symbol"), feed: feed ? JSON.parse(feed) : [] }) }));
+}

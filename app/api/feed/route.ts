@@ -18,3 +18,12 @@ export async function POST(req: Request) {
   await saveFeedItem({ ...verdict, doc: undefined });
   return NextResponse.json(verdict);
 }
+
+/** Test hook (requires SELFTEST_KEY): GET /api/feed?text=...&url=...&publisher=...&key=... */
+export async function GET(req: Request) {
+  const { testAllowed } = await import("@/lib/testkey");
+  if (!testAllowed(req)) return NextResponse.json({ error: "Use POST." }, { status: 405 });
+  const u = new URL(req.url);
+  const item = { text: u.searchParams.get("text") ?? "", source_url: u.searchParams.get("url") ?? "", publisher: u.searchParams.get("publisher") ?? "" };
+  return POST(new Request(req.url, { method: "POST", body: JSON.stringify({ item }) }));
+}
