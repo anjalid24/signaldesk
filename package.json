@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.119",
     "@ai-sdk/gateway": "^4.0.166",
     "@supabase/supabase-js": "^2.120.0",
     "ai": "^7.1.4",

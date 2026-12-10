@@ -1,4 +1,5 @@
-import { generateObject } from "ai";
+import { anthropic } from "@ai-sdk/anthropic";
+import { generateObject, type LanguageModel } from "ai";
 import { z } from "zod";
 import { checkAll } from "./citations";
 import { docsFor, stockStats } from "./data";
@@ -7,6 +8,17 @@ import { findStock } from "./universe";
 
 export const DEBATE_MODEL = process.env.DEBATE_MODEL || "anthropic/claude-haiku-5.5";
 export const JUDGE_MODEL = process.env.JUDGE_MODEL || "anthropic/claude-sonnet-5.5";
+
+/**
+ * Default: Vercel AI Gateway (string model ids, OIDC auth on Vercel).
+ * If ANTHROPIC_API_KEY is set, call Anthropic directly with the matching model (e.g. claude-haiku-5-5).
+ */
+function model(id: string): LanguageModel {
+  if (process.env.ANTHROPIC_API_KEY && id.startsWith("anthropic/")) {
+    return anthropic(id.slice("anthropic/".length).replace(/\./g, "-"));
+  }
+  return id;
+}
 
 // USD per token, from the AI Gateway price list (used only to report spend).
 const PRICE: Record<string, [number, number]> = {
@@ -95,7 +107,7 @@ export async function runDebate(symbol: string, feedDocs: Doc[] = [], heldNotes:
   const agents: AgentOutput[] = await Promise.all(
     (["bull", "bear", "skeptic"] as const).map(async (role) => {
       const { object, usage: u } = await generateObject({
-        model: DEBATE_MODEL,
+        model: model(DEBATE_MODEL),
         schema: AgentSchema,
         system: `${ROLES[role]}\n\n${SAFETY}`,
         prompt: `Stock: ${stock.name} (${stock.ticker}), sector ${stock.sector}.\n\nDocuments:\n${docText}${held}\n\nGive up to 5 claims.`,
@@ -114,7 +126,7 @@ export async function runDebate(symbol: string, feedDocs: Doc[] = [], heldNotes:
     .join("\n\n");
 
   const { object: j, usage: ju } = await generateObject({
-    model: JUDGE_MODEL,
+    model: model(JUDGE_MODEL),
     schema: JudgeSchema,
     system: `You are the JUDGE of a debate between three analysts. Commit to calibrated probability forecasts.
 

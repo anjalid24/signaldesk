@@ -118,3 +118,10 @@ ok("no edge means all cash", () => {
 });
 
 console.log(`\n${pass} checks passed`);
+
+ok("a generic quote page does not count as confirming a fraud claim", () => {
+  snap.news["HDFCBANK"].items.push({ title: "HDFC Bank Share Price, Stock Price Today - NSE/BSE Live", publisher: "NDTV Profit", publisher_url: "https://www.ndtvprofit.com", link: "x", published: "today" });
+  const v = verifyFeedItem({ text: "Sources say HDFC Bank CEO arrested in fraud, SEBI to ban the stock tomorrow.", source_url: "https://t.me/x", publisher: "Telegram channel" });
+  assert.equal(v.corroborated_by.length, 0);
+});
+console.log(`${pass} checks passed (final)`);

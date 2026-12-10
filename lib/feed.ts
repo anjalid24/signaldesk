@@ -35,6 +35,10 @@ export interface FeedVerdict {
 
 const STOP = new Set("the a an of to in on for and or is are was were be by with at from as its it this that has have had will would says said over into after than more less up down".split(" "));
 
+// Company names and market boilerplate don't count as confirming an event.
+const NAME_WORDS = new Set(UNIVERSE.flatMap((u) => [u.symbol, u.name, ...u.aliases].join(" ").toLowerCase().split(/[^a-z0-9&]+/)));
+const GENERIC = new Set("share shares stock stocks price prices today live nse bse market markets india indian ltd limited company news latest update updates breaking crore rupees target sensex nifty trade trading investors".split(" "));
+
 function keywords(s: string): Set<string> {
   return new Set(
     s.toLowerCase().replace(/[^a-z0-9& ]/g, " ").split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)),
@@ -66,7 +70,7 @@ function corroborate(clean: string, symbols: string[], ownPublisher: string, ses
     if (d.publisher.toLowerCase() === ownPublisher.toLowerCase()) continue;
     if (symbols.length && d.symbol && !symbols.includes(d.symbol)) continue;
     const dk = keywords(`${d.title} ${d.text}`);
-    const overlap = [...kw].filter((w) => dk.has(w) && !UNIVERSE.some((s) => s.aliases.includes(w))).length;
+    const overlap = [...kw].filter((w) => dk.has(w) && !NAME_WORDS.has(w) && !GENERIC.has(w)).length;
     if (overlap >= 3 && !seen.has(d.publisher.toLowerCase())) {
       seen.add(d.publisher.toLowerCase());
       out.push(d);

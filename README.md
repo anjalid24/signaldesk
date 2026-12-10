@@ -61,7 +61,7 @@ Universe: RELIANCE, TCS, INFY, HDFCBANK, ICICIBANK, SBIN, BHARTIARTL, ITC, HINDU
 
 - Debaters (bull, bear, skeptic): `anthropic/claude-haiku-5.5` via Vercel AI Gateway
 - Judge: `anthropic/claude-sonnet-5.5` via Vercel AI Gateway
-- Override with `DEBATE_MODEL` and `JUDGE_MODEL`.
+- Override with `DEBATE_MODEL` and `JUDGE_MODEL`. If `ANTHROPIC_API_KEY` is set, the same models are called directly through the Anthropic API instead of the gateway.
 
 ## Setup
 
