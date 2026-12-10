@@ -8,14 +8,14 @@ import type { FeedStatus, Tier } from "./types";
 
 const TIER1 = ["nseindia.com", "bseindia.com", "rbi.org.in", "sebi.gov.in", "pib.gov.in", "mospi.gov.in", "finmin.nic.in", "indiabudget.gov.in"];
 const TIER2 = [
-  "reuters.com", "bloomberg.com", "economictimes.indiatimes.com", "indiatimes.com", "livemint.com", "business-standard.com",
+  "reuters.com", "bloomberg.com", "economictimes.indiatimes.com", "economictimes.com", "finance.yahoo.com", "yahoo.com", "cnbc.com", "thehindubusinessline.com", "outlookbusiness.com", "fortuneindia.com", "indiatimes.com", "livemint.com", "business-standard.com",
   "moneycontrol.com", "thehindubusinessline.com", "thehindu.com", "financialexpress.com", "ndtvprofit.com", "ndtv.com",
   "cnbctv18.com", "businesstoday.in", "hindustantimes.com", "ft.com", "wsj.com", "zeebiz.com", "indianexpress.com", "timesofindia.indiatimes.com",
 ];
 const TIER2_NAMES = [
   "reuters", "bloomberg", "the economic times", "economic times", "mint", "livemint", "business standard", "moneycontrol",
   "the hindu businessline", "businessline", "the hindu", "financial express", "ndtv profit", "ndtv", "cnbc-tv18", "cnbctv18",
-  "business today", "hindustan times", "financial times", "zee business", "the indian express", "times of india",
+  "business today", "hindustan times", "financial times", "zee business", "the indian express", "times of india", "cnbc tv18", "yahoo finance", "the economic times", "et now", "outlook business", "fortune india",
 ];
 const TIER4 = ["twitter.com", "x.com", "t.me", "telegram", "whatsapp", "reddit.com", "facebook.com", "instagram.com", "youtube.com", "stocktwits.com", "discord"];
 
@@ -37,7 +37,7 @@ export function tierFor(publisher: string, url: string): Tier {
   if (h && matchesDomain(h, TIER4)) return 4;
   if (/whatsapp|telegram|twitter|tweet|reddit|forward|influencer/.test(p)) return 4;
   if (h && matchesDomain(h, TIER2)) return 2;
-  if (!h && TIER2_NAMES.includes(p)) return 2; // known publisher from our own RSS fetch
+  if (TIER2_NAMES.includes(p) && (!h || h.endsWith("news.google.com") || /economictimes|indiatimes|livemint|business-standard|moneycontrol|ndtv|cnbc|hindu|reuters|bloomberg|yahoo/.test(h))) return 2; // known publisher from our own RSS fetch
   return 3;
 }
 
