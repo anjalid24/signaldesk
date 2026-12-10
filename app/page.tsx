@@ -6,7 +6,7 @@ import type { FeedInput, FeedVerdict } from "@/lib/feed";
 import type { PortfolioResult } from "@/lib/portfolio";
 import type { DebateResult } from "@/lib/types";
 
-type Market = { fetched_at: string; errors: string[]; stocks: StockStats[]; sources: Record<string, string | null>; storage: string };
+type Market = { fetched_at: string; errors: string[]; stocks: StockStats[]; sources: Record<string, string | null>; storage: string; models?: { provider: string; debate_model: string; judge_model: string; free: boolean } };
 type Tab = "stocks" | "feed" | "portfolio" | "how";
 
 const SAMPLES: { label: string; kind: string; item: FeedInput }[] = [
@@ -106,7 +106,7 @@ export default function Home() {
   );
 
   const available = market?.stocks.filter((s) => s.available) ?? [];
-  const runAll = () => pool(available.map((s) => s.symbol), 3, (s) => runOne(s, feed));
+  const runAll = () => pool(available.map((s) => s.symbol), 2, (s) => runOne(s, feed));
   const sel = selected ? results[selected] : null;
   const selStats = market?.stocks.find((s) => s.symbol === selected);
   const totalCost = Object.values(results).flatMap((r) => r.usage).reduce((a, u) => a + u.costUsd, 0);
@@ -120,6 +120,7 @@ export default function Home() {
         </div>
         <div className="text-xs text-stone-500 text-right">
           {market && <>Market data fetched {new Date(market.fetched_at).toLocaleString("en-IN")} · storage: {market.storage}</>}
+          {market?.models && <div>Models: {market.models.debate_model} (analysts), {market.models.judge_model} (judge) via {market.models.provider}</div>}
           {totalCost > 0 && <div>Model spend this session: ${totalCost.toFixed(4)}</div>}
         </div>
       </header>
@@ -215,7 +216,7 @@ export default function Home() {
             const nextFeed = v.status === "rejected" ? feed : [...feed, item];
             setFeed(nextFeed);
             setVerdicts((x) => [v, ...x]);
-            if (v.affected_symbols.length) await pool(v.affected_symbols, 3, (s) => runOne(s, nextFeed));
+            if (v.affected_symbols.length) await pool(v.affected_symbols, 2, (s) => runOne(s, nextFeed));
           }}
           onClear={() => { setFeed([]); setVerdicts([]); }}
         />
@@ -500,6 +501,7 @@ function HowTab({ market, results }: { market: Market | null; results: Record<st
           <li>News: {market?.sources.news ?? "–"}</li>
           <li>Filings: {market?.sources.filings ?? "NSE India corporate announcements (not reachable at last fetch)"}</li>
           <li>Last fetch: {market ? new Date(market.fetched_at).toLocaleString("en-IN") : "–"}</li>
+          <li>Models: {market?.models ? `${market.models.debate_model} for the three analysts, ${market.models.judge_model} for the judge, via ${market.models.provider}` : "–"}</li>
         </ul>
         {market?.errors.length ? (
           <details><summary className="cursor-pointer text-xs text-stone-600">{market.errors.length} fetch warnings</summary><ul className="text-xs font-mono">{market.errors.map((e, i) => <li key={i}>{e}</li>)}</ul></details>

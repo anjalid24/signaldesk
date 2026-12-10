@@ -59,9 +59,16 @@ Universe: RELIANCE, TCS, INFY, HDFCBANK, ICICIBANK, SBIN, BHARTIARTL, ITC, HINDU
 
 ## Models used
 
-- Debaters (bull, bear, skeptic): `anthropic/claude-haiku-5.5` via Vercel AI Gateway
-- Judge: `anthropic/claude-sonnet-5.5` via Vercel AI Gateway
-- Override with `DEBATE_MODEL` and `JUDGE_MODEL`. If `ANTHROPIC_API_KEY` is set, the same models are called directly through the Anthropic API instead of the gateway.
+The app picks the provider from whichever key is set, and shows the models in use in the header and on the "How it works" tab.
+
+| Key set | Analysts (bull, bear, skeptic) | Judge |
+|---|---|---|
+| `GOOGLE_GENERATIVE_AI_API_KEY` (free tier) | `gemini-flash-lite-latest` | `gemini-flash-latest` |
+| `GROQ_API_KEY` (free tier) | `openai/gpt-oss-20b` | `openai/gpt-oss-120b` |
+| `ANTHROPIC_API_KEY` | `claude-haiku-5-5` | `claude-sonnet-5-5` |
+| none (Vercel AI Gateway) | `anthropic/claude-haiku-5.5` | `anthropic/claude-sonnet-5.5` |
+
+The deployed demo uses the free tier. Override with `DEBATE_MODEL` and `JUDGE_MODEL`.
 
 ## Setup
 
@@ -72,7 +79,7 @@ npm test           # offline checks
 npm run dev
 ```
 
-On Vercel, AI Gateway authenticates automatically. Locally, set `AI_GATEWAY_API_KEY` (see `.env.example`). For storage, run `supabase/schema.sql` and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+Set one model key from the table above (see `.env.example`). For storage, run `supabase/schema.sql` and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 
 ## Example outputs
 

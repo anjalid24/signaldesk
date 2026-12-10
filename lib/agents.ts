@@ -1,4 +1,6 @@
 import { anthropic } from "@ai-sdk/anthropic";
+import { google } from "@ai-sdk/google";
+import { groq } from "@ai-sdk/groq";
 import { generateObject, type LanguageModel } from "ai";
 import { z } from "zod";
 import { checkAll } from "./citations";
@@ -6,24 +8,38 @@ import { docsFor, stockStats } from "./data";
 import { TIER_LABEL, type AgentOutput, type DebateResult, type Doc, type QuestionForecast } from "./types";
 import { findStock } from "./universe";
 
-export const DEBATE_MODEL = process.env.DEBATE_MODEL || "anthropic/claude-haiku-5.5";
-export const JUDGE_MODEL = process.env.JUDGE_MODEL || "anthropic/claude-sonnet-5.5";
-
 /**
- * Default: Vercel AI Gateway (string model ids, OIDC auth on Vercel).
- * If ANTHROPIC_API_KEY is set, call Anthropic directly with the matching model (e.g. claude-haiku-5-5).
+ * Model provider, picked from whichever key is set (first match wins):
+ *  1. ANTHROPIC_API_KEY            -> Claude Haiku 5.5 (debaters) + Claude Sonnet 5.5 (judge)
+ *  2. GOOGLE_GENERATIVE_AI_API_KEY -> Gemini Flash-Lite (debaters) + Gemini Flash (judge)   [free tier, no card]
+ *  3. GROQ_API_KEY                 -> gpt-oss-20b (debaters) + gpt-oss-120b (judge)          [free tier, no card]
+ *  4. otherwise Vercel AI Gateway  -> Claude Haiku 5.5 + Claude Sonnet 5.5
+ * DEBATE_MODEL / JUDGE_MODEL override the model ids for the chosen provider.
  */
-function model(id: string): LanguageModel {
-  if (process.env.ANTHROPIC_API_KEY && id.startsWith("anthropic/")) {
-    return anthropic(id.slice("anthropic/".length).replace(/\./g, "-"));
-  }
-  return id;
+type Provider = { name: string; debate: string; judge: string; make: (id: string) => LanguageModel; free: boolean };
+
+function provider(): Provider {
+  const e = process.env;
+  if (e.ANTHROPIC_API_KEY)
+    return { name: "Anthropic API", debate: e.DEBATE_MODEL || "claude-haiku-5-5", judge: e.JUDGE_MODEL || "claude-sonnet-5-5", make: (id) => anthropic(id), free: false };
+  if (e.GOOGLE_GENERATIVE_AI_API_KEY)
+    return { name: "Google Gemini API (free tier)", debate: e.DEBATE_MODEL || "gemini-flash-lite-latest", judge: e.JUDGE_MODEL || "gemini-flash-latest", make: (id) => google(id), free: true };
+  if (e.GROQ_API_KEY)
+    return { name: "Groq API (free tier)", debate: e.DEBATE_MODEL || "openai/gpt-oss-20b", judge: e.JUDGE_MODEL || "openai/gpt-oss-120b", make: (id) => groq(id), free: true };
+  return { name: "Vercel AI Gateway", debate: e.DEBATE_MODEL || "anthropic/claude-haiku-5.5", judge: e.JUDGE_MODEL || "anthropic/claude-sonnet-5.5", make: (id) => id, free: false };
 }
 
-// USD per token, from the AI Gateway price list (used only to report spend).
+export function providerInfo() {
+  const p = provider();
+  return { provider: p.name, debate_model: p.debate, judge_model: p.judge, free: p.free };
+}
+
+// USD per token (input, output), used only to report spend. Free tiers report $0.
 const PRICE: Record<string, [number, number]> = {
   "anthropic/claude-haiku-5.5": [1e-7, 5e-7],
   "anthropic/claude-sonnet-5.5": [2e-6, 1e-5],
+  "claude-haiku-5-5": [1e-7, 5e-7],
+  "claude-sonnet-5-5": [2e-6, 1e-5],
 };
 
 export function questionsFor(ticker: string) {
@@ -83,8 +99,8 @@ const ROLES = {
 } as const;
 
 type Usage = DebateResult["usage"][number];
-function usageOf(model: string, u: { inputTokens?: number; outputTokens?: number } | undefined): Usage {
-  const [pi, po] = PRICE[model] ?? [0, 0];
+function usageOf(model: string, u: { inputTokens?: number; outputTokens?: number } | undefined, free = false): Usage {
+  const [pi, po] = free ? [0, 0] : (PRICE[model] ?? [0, 0]);
   const i = u?.inputTokens ?? 0;
   const o = u?.outputTokens ?? 0;
   return { model, inputTokens: i, outputTokens: o, costUsd: i * pi + o * po };
@@ -103,18 +119,20 @@ export async function runDebate(symbol: string, feedDocs: Doc[] = [], heldNotes:
     ? `\n\nHELD ITEMS (not evidence, not citable; unverified claims that are circulating and were quarantined):\n${heldNotes.map((h) => `- ${h}`).join("\n")}`
     : "";
   const usage: Usage[] = [];
+  const P = provider();
 
   const agents: AgentOutput[] = await Promise.all(
     (["bull", "bear", "skeptic"] as const).map(async (role) => {
       const { object, usage: u } = await generateObject({
-        model: model(DEBATE_MODEL),
+        model: P.make(P.debate),
+        maxRetries: 4,
         schema: AgentSchema,
         system: `${ROLES[role]}\n\n${SAFETY}`,
         prompt: `Stock: ${stock.name} (${stock.ticker}), sector ${stock.sector}.\n\nDocuments:\n${docText}${held}\n\nGive up to 5 claims.`,
         maxOutputTokens: 1500,
         temperature: 0.3,
       });
-      usage.push(usageOf(DEBATE_MODEL, u));
+      usage.push(usageOf(P.debate, u, P.free));
       return { role, summary: object.summary, claims: checkAll(object.claims, docs) };
     }),
   );
@@ -126,7 +144,8 @@ export async function runDebate(symbol: string, feedDocs: Doc[] = [], heldNotes:
     .join("\n\n");
 
   const { object: j, usage: ju } = await generateObject({
-    model: model(JUDGE_MODEL),
+    model: P.make(P.judge),
+    maxRetries: 4,
     schema: JudgeSchema,
     system: `You are the JUDGE of a debate between three analysts. Commit to calibrated probability forecasts.
 
@@ -154,7 +173,7 @@ Return one forecast per question id.`,
     maxOutputTokens: 2500,
     temperature: 0.2,
   });
-  usage.push(usageOf(JUDGE_MODEL, ju));
+  usage.push(usageOf(P.judge, ju, P.free));
 
   const forecasts: QuestionForecast[] = qs.map((q) => {
     const f = j.forecasts.find((x) => x.id === q.id);
