@@ -23,7 +23,7 @@ function provider(): Provider {
   if (e.ANTHROPIC_API_KEY)
     return { name: "Anthropic API", debate: e.DEBATE_MODEL || "claude-haiku-5-5", judge: e.JUDGE_MODEL || "claude-sonnet-5-5", make: (id) => anthropic(id), free: false };
   if (e.GOOGLE_GENERATIVE_AI_API_KEY)
-    return { name: "Google Gemini API (free tier)", debate: e.DEBATE_MODEL || "gemini-flash-lite-latest", judge: e.JUDGE_MODEL || "gemini-flash-latest", make: (id) => google(id), free: true, fallbacks: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.0-flash"] };
+    return { name: "Google Gemini API (free tier)", debate: e.DEBATE_MODEL || "gemini-flash-lite-latest", judge: e.JUDGE_MODEL || "gemini-flash-latest", make: (id) => google(id), free: true, fallbacks: ["gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash", "gemini-flash-lite-latest"] };
   if (e.GROQ_API_KEY)
     return { name: "Groq API (free tier)", debate: e.DEBATE_MODEL || "openai/gpt-oss-20b", judge: e.JUDGE_MODEL || "openai/gpt-oss-120b", make: (id) => groq(id), free: true, fallbacks: ["openai/gpt-oss-20b", "llama-3.3-70b-versatile", "openai/gpt-oss-120b"] };
   return { name: "Vercel AI Gateway", debate: e.DEBATE_MODEL || "anthropic/claude-haiku-5.5", judge: e.JUDGE_MODEL || "anthropic/claude-sonnet-5.5", make: (id) => id, free: false };
@@ -108,9 +108,10 @@ function usageOf(model: string, u: { inputTokens?: number; outputTokens?: number
 
 /** Try the preferred model, then each fallback, so a busy free-tier model doesn't fail the run. */
 async function withFallback<T>(P: Provider, first: string, fn: (m: LanguageModel) => Promise<T>): Promise<{ out: T; used: string }> {
-  const chain = [first, ...(P.fallbacks ?? []).filter((m) => m !== first)];
+  const chain = [first, ...(P.fallbacks ?? []).filter((m, i) => m !== first || i > 0)];
   let last: unknown;
-  for (const id of chain) {
+  for (const [i, id] of chain.entries()) {
+    if (i > 0) await new Promise((r) => setTimeout(r, 2500)); // give free-tier rate limits a moment
     try {
       return { out: await fn(P.make(id)), used: id };
     } catch (e) {
