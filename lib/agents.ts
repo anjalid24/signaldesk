@@ -16,16 +16,16 @@ import { findStock } from "./universe";
  *  4. otherwise Vercel AI Gateway  -> Claude Haiku 5.5 + Claude Sonnet 5.5
  * DEBATE_MODEL / JUDGE_MODEL override the model ids for the chosen provider.
  */
-type Provider = { name: string; debate: string; judge: string; make: (id: string) => LanguageModel; free: boolean };
+type Provider = { name: string; debate: string; judge: string; make: (id: string) => LanguageModel; free: boolean; fallbacks?: string[] };
 
 function provider(): Provider {
   const e = process.env;
   if (e.ANTHROPIC_API_KEY)
     return { name: "Anthropic API", debate: e.DEBATE_MODEL || "claude-haiku-5-5", judge: e.JUDGE_MODEL || "claude-sonnet-5-5", make: (id) => anthropic(id), free: false };
   if (e.GOOGLE_GENERATIVE_AI_API_KEY)
-    return { name: "Google Gemini API (free tier)", debate: e.DEBATE_MODEL || "gemini-flash-lite-latest", judge: e.JUDGE_MODEL || "gemini-flash-latest", make: (id) => google(id), free: true };
+    return { name: "Google Gemini API (free tier)", debate: e.DEBATE_MODEL || "gemini-flash-lite-latest", judge: e.JUDGE_MODEL || "gemini-flash-latest", make: (id) => google(id), free: true, fallbacks: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.0-flash"] };
   if (e.GROQ_API_KEY)
-    return { name: "Groq API (free tier)", debate: e.DEBATE_MODEL || "openai/gpt-oss-20b", judge: e.JUDGE_MODEL || "openai/gpt-oss-120b", make: (id) => groq(id), free: true };
+    return { name: "Groq API (free tier)", debate: e.DEBATE_MODEL || "openai/gpt-oss-20b", judge: e.JUDGE_MODEL || "openai/gpt-oss-120b", make: (id) => groq(id), free: true, fallbacks: ["openai/gpt-oss-20b", "llama-3.3-70b-versatile", "openai/gpt-oss-120b"] };
   return { name: "Vercel AI Gateway", debate: e.DEBATE_MODEL || "anthropic/claude-haiku-5.5", judge: e.JUDGE_MODEL || "anthropic/claude-sonnet-5.5", make: (id) => id, free: false };
 }
 
@@ -106,6 +106,21 @@ function usageOf(model: string, u: { inputTokens?: number; outputTokens?: number
   return { model, inputTokens: i, outputTokens: o, costUsd: i * pi + o * po };
 }
 
+/** Try the preferred model, then each fallback, so a busy free-tier model doesn't fail the run. */
+async function withFallback<T>(P: Provider, first: string, fn: (m: LanguageModel) => Promise<T>): Promise<{ out: T; used: string }> {
+  const chain = [first, ...(P.fallbacks ?? []).filter((m) => m !== first)];
+  let last: unknown;
+  for (const id of chain) {
+    try {
+      return { out: await fn(P.make(id)), used: id };
+    } catch (e) {
+      last = e;
+      console.warn(`model ${id} failed, trying next:`, (e as Error).message?.slice(0, 200));
+    }
+  }
+  throw last;
+}
+
 export async function runDebate(symbol: string, feedDocs: Doc[] = [], heldNotes: string[] = []): Promise<DebateResult> {
   const stock = findStock(symbol);
   if (!stock) throw new Error(`Unknown symbol ${symbol}`);
@@ -123,16 +138,16 @@ export async function runDebate(symbol: string, feedDocs: Doc[] = [], heldNotes:
 
   const agents: AgentOutput[] = await Promise.all(
     (["bull", "bear", "skeptic"] as const).map(async (role) => {
-      const { object, usage: u } = await generateObject({
-        model: P.make(P.debate),
-        maxRetries: 4,
+      const { out: { object, usage: u }, used } = await withFallback(P, P.debate, (m) => generateObject({
+        model: m,
+        maxRetries: 1,
         schema: AgentSchema,
         system: `${ROLES[role]}\n\n${SAFETY}`,
         prompt: `Stock: ${stock.name} (${stock.ticker}), sector ${stock.sector}.\n\nDocuments:\n${docText}${held}\n\nGive up to 5 claims.`,
         maxOutputTokens: 1500,
         temperature: 0.3,
-      });
-      usage.push(usageOf(P.debate, u, P.free));
+      }));
+      usage.push(usageOf(used, u, P.free));
       return { role, summary: object.summary, claims: checkAll(object.claims, docs) };
     }),
   );
@@ -143,9 +158,9 @@ export async function runDebate(symbol: string, feedDocs: Doc[] = [], heldNotes:
     .map((a) => `${a.role.toUpperCase()}:\n${a.claims.filter((c) => c.verified).map((c) => `- ${c.claim} [${c.evidence_id}: "${c.quote}"]`).join("\n") || "- (no verified claims)"}`)
     .join("\n\n");
 
-  const { object: j, usage: ju } = await generateObject({
-    model: P.make(P.judge),
-    maxRetries: 4,
+  const { out: { object: j, usage: ju }, used: judgeUsed } = await withFallback(P, P.judge, (m) => generateObject({
+    model: m,
+    maxRetries: 1,
     schema: JudgeSchema,
     system: `You are the JUDGE of a debate between three analysts. Commit to calibrated probability forecasts.
 
@@ -172,8 +187,8 @@ ${docText}${held}
 Return one forecast per question id.`,
     maxOutputTokens: 2500,
     temperature: 0.2,
-  });
-  usage.push(usageOf(P.judge, ju, P.free));
+  }));
+  usage.push(usageOf(judgeUsed, ju, P.free));
 
   const forecasts: QuestionForecast[] = qs.map((q) => {
     const f = j.forecasts.find((x) => x.id === q.id);
